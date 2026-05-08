@@ -1,8 +1,23 @@
-import { BrowserRouter, Routes, Route, Link, useParams, useLocation } from "react-router-dom";
+import {
+    BrowserRouter,
+    Link,
+    Route,
+    Routes,
+    useLocation,
+    useParams,
+} from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
+import * as echarts from "echarts";
+import type { EChartsOption } from "echarts";
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    type CSSProperties,
+    type ReactNode,
+} from "react";
 import filmsData from "./data/films.json";
 import { useFilmStore } from "./store/useFilmStore";
-import type { CSSProperties, ReactNode } from "react";
 
 type Film = {
     id: number;
@@ -20,6 +35,12 @@ type Film = {
     poster: string;
 };
 
+type ChartCardProps = {
+    title: string;
+    option: EChartsOption;
+    height?: number;
+};
+
 const films: Film[] = filmsData as Film[];
 
 function AppLayout({ children }: { children: ReactNode }) {
@@ -27,7 +48,11 @@ function AppLayout({ children }: { children: ReactNode }) {
         <div style={layoutStyle}>
             <div style={containerStyle}>
                 <header style={headerStyle}>
-                    <nav style={{ display: "flex", gap: 12, marginTop: 18, flexWrap: "wrap" }}>
+                    <h1 style={{ margin: "0 0 18px", color: "white" }}>
+                        Киноархив СССР
+                    </h1>
+
+                    <nav style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
                         <NavButton to="/">Главная</NavButton>
                         <NavButton to="/catalog">Каталог</NavButton>
                         <NavButton to="/analytics">Аналитика</NavButton>
@@ -42,8 +67,19 @@ function AppLayout({ children }: { children: ReactNode }) {
 }
 
 function NavButton({ to, children }: { to: string; children: ReactNode }) {
+    const location = useLocation();
+    const isActive = location.pathname === to;
+
     return (
-        <Link to={to} style={navButtonStyle}>
+        <Link
+            to={to}
+            style={{
+                ...navButtonStyle,
+                background: isActive
+                    ? "rgba(96,165,250,0.35)"
+                    : "rgba(255,255,255,0.12)",
+            }}
+        >
             {children}
         </Link>
     );
@@ -51,14 +87,15 @@ function NavButton({ to, children }: { to: string; children: ReactNode }) {
 
 function PageWrapper({ children }: { children: ReactNode }) {
     return (
-        <motion.div
-            initial={{ opacity: 0, y: 20 }}
+        <motion.main
+            initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.3 }}
+            exit={{ opacity: 0, y: -18 }}
+            transition={{ duration: 0.25 }}
+            style={sectionStyle}
         >
             {children}
-        </motion.div>
+        </motion.main>
     );
 }
 
@@ -73,29 +110,126 @@ function StatCard({
 }) {
     return (
         <div style={statCardStyle}>
-            <div style={{ color: "#cbd5e1", fontSize: 14 }}>{title}</div>
-            <div style={{ fontSize: 30, fontWeight: "bold", marginTop: 8 }}>{value}</div>
-            <div style={{ color: "#94a3b8", fontSize: 14, marginTop: 6 }}>{subtitle}</div>
+            <p style={{ ...mutedStyle, marginBottom: 8 }}>{title}</p>
+            <strong style={{ display: "block", fontSize: 34, color: "#f8fafc" }}>
+                {value}
+            </strong>
+            <span style={mutedStyle}>{subtitle}</span>
+        </div>
+    );
+}
+
+function EChart({ option, height = 360 }: { option: EChartsOption; height?: number }) {
+    const chartRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        const element = chartRef.current;
+
+        if (!element) {
+            return;
+        }
+
+        const chart = echarts.init(element, "dark");
+
+        const resizeChart = () => {
+            chart.resize();
+        };
+
+        window.addEventListener("resize", resizeChart);
+
+        const observer =
+            typeof ResizeObserver !== "undefined"
+                ? new ResizeObserver(resizeChart)
+                : undefined;
+
+        observer?.observe(element);
+
+        return () => {
+            window.removeEventListener("resize", resizeChart);
+            observer?.disconnect();
+            chart.dispose();
+        };
+    }, []);
+
+    useEffect(() => {
+        const element = chartRef.current;
+
+        if (!element) {
+            return;
+        }
+
+        const chart = echarts.getInstanceByDom(element);
+        chart?.setOption(option, true);
+    }, [option]);
+
+    return <div ref={chartRef} style={{ width: "100%", height }} />;
+}
+
+function ChartCard({ title, option, height = 360 }: ChartCardProps) {
+    return (
+        <div style={cardStyle}>
+            <h3 style={{ marginTop: 0, marginBottom: 14, color: "#f8fafc" }}>
+                {title}
+            </h3>
+            <EChart option={option} height={height} />
         </div>
     );
 }
 
 function Home() {
-    const averageRating = (films.reduce((sum, film) => sum + film.rating, 0) / films.length).toFixed(1);
-    const averageRuntime = Math.round(films.reduce((sum, film) => sum + film.runtime, 0) / films.length);
-    const decadeCount = new Set(films.map((film) => `${Math.floor(film.year / 10) * 10}`)).size;
+    const averageRating = (
+        films.reduce((sum, film) => sum + film.rating, 0) / films.length
+    ).toFixed(1);
+
+    const averageRuntime = Math.round(
+        films.reduce((sum, film) => sum + film.runtime, 0) / films.length
+    );
+
+    const decadeCount = new Set(
+        films.map((film) => `${Math.floor(film.year / 10) * 10}`)
+    ).size;
 
     return (
-        <AppLayout>
-            <PageWrapper>
-                <div style={statsGridStyle}>
-                    <StatCard title="Всего фильмов" value={films.length} subtitle="Реальные фильмы СССР" />
-                    <StatCard title="Средний рейтинг" value={averageRating} subtitle="По текущему набору данных" />
-                    <StatCard title="Средняя длительность" value={`${averageRuntime} мин`} subtitle="Средний хронометраж" />
-                    <StatCard title="Десятилетий" value={decadeCount} subtitle="Фильмы из разных эпох" />
-                </div>
-            </PageWrapper>
-        </AppLayout>
+        <PageWrapper>
+            <h2 style={sectionTitleStyle}>Главная</h2>
+
+            <p style={heroLeadStyle}>
+                Интерактивный каталог советских фильмов с фильтрами, избранным и
+                аналитикой на ECharts.
+            </p>
+
+            <div style={statsGridStyle}>
+                <StatCard
+                    title="Фильмов в базе"
+                    value={films.length}
+                    subtitle="готовы к просмотру в каталоге"
+                />
+                <StatCard
+                    title="Средний рейтинг"
+                    value={averageRating}
+                    subtitle="по всем фильмам"
+                />
+                <StatCard
+                    title="Средняя длительность"
+                    value={`${averageRuntime} мин`}
+                    subtitle="по коллекции"
+                />
+                <StatCard
+                    title="Десятилетий"
+                    value={decadeCount}
+                    subtitle="охвачено в наборе данных"
+                />
+            </div>
+
+            <div style={cardStyle}>
+                <h3 style={{ marginTop: 0, color: "#f8fafc" }}>Что можно сделать</h3>
+                <p style={mutedStyle}>
+                    Перейди в каталог, найди фильм по названию, режиссёру, жанру или году,
+                    добавь понравившиеся картины в избранное и посмотри графики на
+                    странице аналитики.
+                </p>
+            </div>
+        </PageWrapper>
     );
 }
 
@@ -116,117 +250,153 @@ function Catalog() {
 
     const genreList = ["all", ...new Set(films.flatMap((film) => film.genre))];
 
+    const decadeList = [
+        ...new Set(films.map((film) => String(Math.floor(film.year / 10) * 10))),
+    ].sort();
+
     const filteredFilms = [...films]
         .filter((film) => {
             const text = `${film.title} ${film.director}`.toLowerCase();
             const matchesSearch = text.includes(search.toLowerCase());
             const matchesGenre = genre === "all" ? true : film.genre.includes(genre);
-            const matchesDecade = decade === "all" ? true : Math.floor(film.year / 10) * 10 === Number(decade);
+            const matchesDecade =
+                decade === "all"
+                    ? true
+                    : String(Math.floor(film.year / 10) * 10) === decade;
+
             return matchesSearch && matchesGenre && matchesDecade;
         })
         .sort((a, b) => {
             if (sortBy === "rating") return b.rating - a.rating;
             if (sortBy === "year") return b.year - a.year;
             if (sortBy === "title") return a.title.localeCompare(b.title, "ru");
+
             return 0;
         });
 
     return (
-        <AppLayout>
-            <PageWrapper>
-                <section style={sectionStyle}>
-                    <h2 style={sectionTitleStyle}>Каталог фильмов</h2>
+        <PageWrapper>
+            <h2 style={sectionTitleStyle}>Каталог фильмов</h2>
 
-                    <div style={filtersGridStyle}>
-                        <input
-                            type="text"
-                            placeholder="Поиск по названию или режиссёру"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            style={inputStyle}
+            <div style={filtersGridStyle}>
+                <input
+                    value={search}
+                    placeholder="Поиск по названию или режиссёру"
+                    onChange={(event) => setSearch(event.target.value)}
+                    style={inputStyle}
+                />
+
+                <select
+                    value={genre}
+                    onChange={(event) => setGenre(event.target.value)}
+                    style={inputStyle}
+                >
+                    {genreList.map((item) => (
+                        <option key={item} value={item}>
+                            {item === "all" ? "Все жанры" : item}
+                        </option>
+                    ))}
+                </select>
+
+                <select
+                    value={decade}
+                    onChange={(event) => setDecade(event.target.value)}
+                    style={inputStyle}
+                >
+                    <option value="all">Все годы</option>
+                    {decadeList.map((item) => (
+                        <option key={item} value={item}>
+                            {item}-е
+                        </option>
+                    ))}
+                </select>
+
+                <select
+                    value={sortBy}
+                    onChange={(event) => setSortBy(event.target.value)}
+                    style={inputStyle}
+                >
+                    <option value="rating">По рейтингу</option>
+                    <option value="year">По году</option>
+                    <option value="title">По названию</option>
+                </select>
+
+                <button type="button" onClick={clearFilters} style={buttonStyle}>
+                    Сброс
+                </button>
+            </div>
+
+            <p style={{ ...mutedStyle, marginBottom: 18 }}>
+                Найдено фильмов: {filteredFilms.length}
+            </p>
+
+            <div style={cardsGridStyle}>
+                {filteredFilms.map((film) => (
+                    <article key={film.id} style={cardStyle}>
+                        <img
+                            src={film.poster}
+                            alt={film.title}
+                            style={{
+                                width: "100%",
+                                height: 260,
+                                objectFit: "cover",
+                                borderRadius: 16,
+                                marginBottom: 14,
+                                background: "#020617",
+                            }}
                         />
 
-                        <select value={genre} onChange={(e) => setGenre(e.target.value)} style={inputStyle}>
-                            {genreList.map((item) => (
-                                <option key={item} value={item}>
-                                    {item === "all" ? "Все жанры" : item}
-                                </option>
-                            ))}
-                        </select>
+                        <h3 style={{ margin: "0 0 8px", color: "#f8fafc" }}>
+                            {film.title}
+                        </h3>
 
-                        <select value={decade} onChange={(e) => setDecade(e.target.value)} style={inputStyle}>
-                            <option value="all">Все годы</option>
-                            <option value="1920">1920-е</option>
-                            <option value="1930">1930-е</option>
-                            <option value="1950">1950-е</option>
-                            <option value="1960">1960-е</option>
-                            <option value="1970">1970-е</option>
-                            <option value="1980">1980-е</option>
-                        </select>
+                        <p style={mutedStyle}>
+                            {film.year} • {film.director}
+                        </p>
 
-                        <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} style={inputStyle}>
-                            <option value="rating">По рейтингу</option>
-                            <option value="year">По году</option>
-                            <option value="title">По названию</option>
-                        </select>
+                        <p style={{ margin: "12px 0", color: "#cbd5e1" }}>
+                            Жанры: {film.genre.join(", ")}
+                        </p>
 
-                        <button onClick={clearFilters} style={buttonStyle}>
-                            Сброс
-                        </button>
-                    </div>
+                        <p style={mutedStyle}>{film.description}</p>
 
-                    <p style={{ color: "#94a3b8", marginBottom: 20 }}>Найдено фильмов: {filteredFilms.length}</p>
+                        <div
+                            style={{
+                                display: "flex",
+                                gap: 10,
+                                marginTop: 16,
+                                alignItems: "center",
+                            }}
+                        >
+                            <span style={badgeStyle}>⭐ {film.rating}</span>
+                            <span style={badgeStyle}>{film.runtime} мин</span>
+                        </div>
 
-                    <div style={cardsGridStyle}>
-                        {filteredFilms.map((film) => (
-                            <motion.div
-                                key={film.id}
-                                whileHover={{ y: -5, scale: 1.01 }}
-                                transition={{ duration: 0.2 }}
-                                style={cardStyle}
+                        <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+                            <Link
+                                to={`/film/${film.id}`}
+                                style={{
+                                    ...buttonStyle,
+                                    flex: 1,
+                                    textDecoration: "none",
+                                    textAlign: "center",
+                                }}
                             >
-                                <img
-                                    src={film.poster}
-                                    alt={film.title}
-                                    style={{
-                                        width: "100%",
-                                        height: 220,
-                                        objectFit: "cover",
-                                        borderRadius: 14,
-                                        marginBottom: 12,
-                                        border: "1px solid rgba(255,255,255,0.08)",
-                                    }}
-                                />
+                                Подробнее
+                            </Link>
 
-                                <h3 style={{ marginTop: 10, marginBottom: 8 }}>{film.title}</h3>
-                                <p style={mutedStyle}>
-                                    {film.year} • {film.director}
-                                </p>
-                                <p style={mutedStyle}>Жанры: {film.genre.join(", ")}</p>
-                                <p style={{ color: "#e2e8f0", minHeight: 72 }}>{film.description}</p>
-
-                                <div style={{ display: "flex", justifyContent: "space-between", margin: "12px 0" }}>
-                                    <span style={badgeStyle}>⭐ {film.rating}</span>
-                                    <span style={badgeStyle}>{film.runtime} мин</span>
-                                </div>
-
-                                <div style={{ display: "flex", gap: 10 }}>
-                                    <Link
-                                        to={`/film/${film.id}`}
-                                        style={{ ...buttonStyle, textDecoration: "none", textAlign: "center", flex: 1 }}
-                                    >
-                                        Подробнее
-                                    </Link>
-                                    <button onClick={() => toggleFavorite(film.id)} style={{ ...buttonStyle, flex: 1 }}>
-                                        {favorites.includes(film.id) ? "Убрать" : "В избранное"}
-                                    </button>
-                                </div>
-                            </motion.div>
-                        ))}
-                    </div>
-                </section>
-            </PageWrapper>
-        </AppLayout>
+                            <button
+                                type="button"
+                                onClick={() => toggleFavorite(film.id)}
+                                style={{ ...buttonStyle, flex: 1 }}
+                            >
+                                {favorites.includes(film.id) ? "Убрать" : "В избранное"}
+                            </button>
+                        </div>
+                    </article>
+                ))}
+            </div>
+        </PageWrapper>
     );
 }
 
@@ -234,145 +404,338 @@ function FilmPage() {
     const { id } = useParams<{ id: string }>();
     const toggleFavorite = useFilmStore((state) => state.toggleFavorite);
     const favorites = useFilmStore((state) => state.favorites);
+
     const film = films.find((item) => item.id === Number(id));
 
     if (!film) {
         return (
-            <AppLayout>
-                <PageWrapper>
-                    <section style={sectionStyle}>
-                        <h2>Фильм не найден</h2>
-                    </section>
-                </PageWrapper>
-            </AppLayout>
+            <PageWrapper>
+                <h2 style={sectionTitleStyle}>Фильм не найден</h2>
+                <Link to="/catalog" style={{ ...buttonStyle, textDecoration: "none" }}>
+                    Назад в каталог
+                </Link>
+            </PageWrapper>
         );
     }
 
     return (
-        <AppLayout>
-            <PageWrapper>
-                <section style={sectionStyle}>
-                    <div style={filmPageGridStyle}>
-                        <motion.div
-                            initial={{ scale: 0.95, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            transition={{ duration: 0.35 }}
-                            style={posterBoxStyle}
-                        >
-                            <img
-                                src={film.poster}
-                                alt={film.title}
-                                style={{
-                                    width: "100%",
-                                    height: "100%",
-                                    objectFit: "cover",
-                                    borderRadius: 20,
-                                }}
-                            />
-                        </motion.div>
-
-                        <div>
-                            <h2 style={{ fontSize: 34, marginTop: 0 }}>{film.title}</h2>
-                            <p style={mutedStyle}>
-                                {film.year} • {film.director} • {film.studio}
-                            </p>
-                            <p style={{ lineHeight: 1.7, color: "#e2e8f0" }}>{film.description}</p>
-
-                            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "16px 0" }}>
-                                {film.genre.map((item) => (
-                                    <span key={item} style={badgeStyle}>
-                                        {item}
-                                    </span>
-                                ))}
-                            </div>
-
-                            <div style={infoGridStyle}>
-                                <InfoBox label="Рейтинг" value={film.rating} />
-                                <InfoBox label="Голоса" value={film.votes.toLocaleString("ru-RU")} />
-                                <InfoBox label="Длительность" value={`${film.runtime} мин`} />
-                                <InfoBox label="Формат" value={film.color} />
-                                <InfoBox label="Страна" value={film.country} />
-                                <InfoBox label="Студия" value={film.studio} />
-                            </div>
-
-                            <div style={{ marginTop: 20, display: "flex", gap: 12 }}>
-                                <Link to="/catalog" style={{ ...buttonStyle, textDecoration: "none" }}>
-                                    Назад в каталог
-                                </Link>
-                                <button onClick={() => toggleFavorite(film.id)} style={buttonStyle}>
-                                    {favorites.includes(film.id) ? "Убрать из избранного" : "Добавить в избранное"}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-            </PageWrapper>
-        </AppLayout>
-    );
-}
-
-function Analytics() {
-    const byDecade: Record<string, number> = {};
-    const byDirector: Record<string, number> = {};
-
-    films.forEach((film) => {
-        const decade = `${Math.floor(film.year / 10) * 10}-е`;
-        byDecade[decade] = (byDecade[decade] || 0) + 1;
-        byDirector[film.director] = (byDirector[film.director] || 0) + 1;
-    });
-
-    const decadeList = Object.entries(byDecade).sort();
-    const directorList = Object.entries(byDirector)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 6);
-
-    return (
-        <AppLayout>
-            <PageWrapper>
-                <div style={analyticsGridStyle}>
-                    <section style={sectionStyle}>
-                        <h2 style={sectionTitleStyle}>Фильмы по десятилетиям</h2>
-                        {decadeList.map(([decade, count]) => (
-                            <div key={decade} style={{ marginBottom: 14 }}>
-                                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-                                    <span>{decade}</span>
-                                    <span style={{ color: "#94a3b8" }}>{count}</span>
-                                </div>
-                                <div style={{ background: "#334155", borderRadius: 999, height: 10 }}>
-                                    <div
-                                        style={{
-                                            width: `${(count / films.length) * 100}%`,
-                                            background: "linear-gradient(90deg, #60a5fa, #2563eb)",
-                                            height: "100%",
-                                            borderRadius: 999,
-                                        }}
-                                    />
-                                </div>
-                            </div>
-                        ))}
-                    </section>
-
-                    <section style={sectionStyle}>
-                        <h2 style={sectionTitleStyle}>Режиссёры в наборе данных</h2>
-                        {directorList.map(([director, count]) => (
-                            <div key={director} style={listItemStyle}>
-                                <span>{director}</span>
-                                <span style={badgeStyle}>{count}</span>
-                            </div>
-                        ))}
-                    </section>
+        <PageWrapper>
+            <div style={filmPageGridStyle}>
+                <div style={posterBoxStyle}>
+                    <img
+                        src={film.poster}
+                        alt={film.title}
+                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                    />
                 </div>
-            </PageWrapper>
-        </AppLayout>
+
+                <div>
+                    <h2 style={sectionTitleStyle}>{film.title}</h2>
+
+                    <p style={mutedStyle}>
+                        {film.year} • {film.director} • {film.studio}
+                    </p>
+
+                    <p style={{ margin: "18px 0", color: "#cbd5e1" }}>
+                        {film.description}
+                    </p>
+
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                        {film.genre.map((item) => (
+                            <span key={item} style={badgeStyle}>
+                {item}
+              </span>
+                        ))}
+                    </div>
+
+                    <div style={infoGridStyle}>
+                        <InfoBox label="Рейтинг" value={film.rating} />
+                        <InfoBox label="Голоса" value={film.votes.toLocaleString("ru-RU")} />
+                        <InfoBox label="Длительность" value={`${film.runtime} мин`} />
+                        <InfoBox label="Цвет" value={film.color} />
+                        <InfoBox label="Страна" value={film.country} />
+                        <InfoBox label="Студия" value={film.studio} />
+                    </div>
+
+                    <div style={{ display: "flex", gap: 12, marginTop: 20 }}>
+                        <Link
+                            to="/catalog"
+                            style={{ ...buttonStyle, textDecoration: "none" }}
+                        >
+                            Назад в каталог
+                        </Link>
+
+                        <button
+                            type="button"
+                            onClick={() => toggleFavorite(film.id)}
+                            style={buttonStyle}
+                        >
+                            {favorites.includes(film.id)
+                                ? "Убрать из избранного"
+                                : "Добавить в избранное"}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </PageWrapper>
     );
 }
 
 function InfoBox({ label, value }: { label: string; value: string | number }) {
     return (
         <div style={infoBoxStyle}>
-            <div style={{ color: "#94a3b8", fontSize: 14 }}>{label}</div>
-            <div style={{ fontSize: 18, fontWeight: "bold", marginTop: 5 }}>{value}</div>
+            <p style={mutedStyle}>{label}</p>
+            <strong style={{ color: "#f8fafc", fontSize: 20 }}>{value}</strong>
         </div>
+    );
+}
+
+function Analytics() {
+    const {
+        decadeList,
+        directorList,
+        genreList,
+        ratingRuntimeList,
+        colorList,
+        averageRating,
+        totalRuntime,
+    } = useMemo(() => {
+        const byDecade: Record<string, number> = {};
+        const byDirector: Record<string, number> = {};
+        const byGenre: Record<string, number> = {};
+        const byColor: Record<string, number> = {};
+
+        films.forEach((film) => {
+            const decade = `${Math.floor(film.year / 10) * 10}-е`;
+
+            byDecade[decade] = (byDecade[decade] || 0) + 1;
+            byDirector[film.director] = (byDirector[film.director] || 0) + 1;
+            byColor[film.color] = (byColor[film.color] || 0) + 1;
+
+            film.genre.forEach((item) => {
+                byGenre[item] = (byGenre[item] || 0) + 1;
+            });
+        });
+
+        return {
+            decadeList: Object.entries(byDecade).sort(
+                ([first], [second]) => Number.parseInt(first) - Number.parseInt(second)
+            ),
+            directorList: Object.entries(byDirector)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 6),
+            genreList: Object.entries(byGenre).sort((a, b) => b[1] - a[1]),
+            colorList: Object.entries(byColor).sort((a, b) => b[1] - a[1]),
+            ratingRuntimeList: films.map<[number, number, string]>((film) => [
+                film.runtime,
+                film.rating,
+                film.title,
+            ]),
+            averageRating: (
+                films.reduce((sum, film) => sum + film.rating, 0) / films.length
+            ).toFixed(1),
+            totalRuntime: films.reduce((sum, film) => sum + film.runtime, 0),
+        };
+    }, []);
+
+    const decadeOption = useMemo<EChartsOption>(
+        () => ({
+            backgroundColor: "transparent",
+            tooltip: { trigger: "axis" },
+            grid: { left: 40, right: 20, top: 28, bottom: 36 },
+            xAxis: {
+                type: "category",
+                data: decadeList.map(([decade]) => decade),
+                axisLabel: { color: "#cbd5e1" },
+                axisLine: { lineStyle: { color: "rgba(255,255,255,0.2)" } },
+            },
+            yAxis: {
+                type: "value",
+                axisLabel: { color: "#cbd5e1" },
+                splitLine: { lineStyle: { color: "rgba(255,255,255,0.08)" } },
+            },
+            series: [
+                {
+                    name: "Фильмы",
+                    type: "bar",
+                    data: decadeList.map(([, count]) => count),
+                    itemStyle: {
+                        color: "#60a5fa",
+                        borderRadius: [8, 8, 0, 0],
+                    },
+                },
+            ],
+        }),
+        [decadeList]
+    );
+
+    const genreOption = useMemo<EChartsOption>(
+        () => ({
+            backgroundColor: "transparent",
+            tooltip: { trigger: "item" },
+            legend: {
+                type: "scroll",
+                bottom: 0,
+                textStyle: { color: "#cbd5e1" },
+            },
+            series: [
+                {
+                    name: "Жанры",
+                    type: "pie",
+                    radius: ["42%", "70%"],
+                    center: ["50%", "43%"],
+                    avoidLabelOverlap: true,
+                    label: { color: "#f8fafc" },
+                    data: genreList.map(([name, value]) => ({ name, value })),
+                },
+            ],
+        }),
+        [genreList]
+    );
+
+    const directorOption = useMemo<EChartsOption>(
+        () => ({
+            backgroundColor: "transparent",
+            tooltip: { trigger: "axis" },
+            grid: { left: 120, right: 20, top: 20, bottom: 30 },
+            xAxis: {
+                type: "value",
+                axisLabel: { color: "#cbd5e1" },
+                splitLine: { lineStyle: { color: "rgba(255,255,255,0.08)" } },
+            },
+            yAxis: {
+                type: "category",
+                data: directorList.map(([director]) => director),
+                axisLabel: { color: "#cbd5e1" },
+                axisLine: { lineStyle: { color: "rgba(255,255,255,0.2)" } },
+            },
+            series: [
+                {
+                    name: "Количество фильмов",
+                    type: "bar",
+                    data: directorList.map(([, count]) => count),
+                    itemStyle: {
+                        color: "#34d399",
+                        borderRadius: [0, 8, 8, 0],
+                    },
+                },
+            ],
+        }),
+        [directorList]
+    );
+
+    const runtimeRatingOption = useMemo<EChartsOption>(
+        () => ({
+            backgroundColor: "transparent",
+            tooltip: {
+                trigger: "item",
+                formatter: (params) => {
+                    const item = Array.isArray(params) ? params[0] : params;
+                    const data = item.data as [number, number, string];
+
+                    return `${data[2]}<br/>${data[0]} мин • рейтинг ${data[1]}`;
+                },
+            },
+            grid: { left: 46, right: 24, top: 24, bottom: 46 },
+            xAxis: {
+                type: "value",
+                name: "Минуты",
+                nameTextStyle: { color: "#cbd5e1" },
+                axisLabel: { color: "#cbd5e1" },
+                splitLine: { lineStyle: { color: "rgba(255,255,255,0.08)" } },
+            },
+            yAxis: {
+                type: "value",
+                name: "Рейтинг",
+                min: 7,
+                max: 9,
+                nameTextStyle: { color: "#cbd5e1" },
+                axisLabel: { color: "#cbd5e1" },
+                splitLine: { lineStyle: { color: "rgba(255,255,255,0.08)" } },
+            },
+            series: [
+                {
+                    name: "Фильм",
+                    type: "scatter",
+                    symbolSize: 14,
+                    data: ratingRuntimeList,
+                    itemStyle: { color: "#f97316" },
+                },
+            ],
+        }),
+        [ratingRuntimeList]
+    );
+
+    return (
+        <PageWrapper>
+            <h2 style={sectionTitleStyle}>Аналитика</h2>
+
+            <div style={statsGridStyle}>
+                <StatCard
+                    title="Фильмов"
+                    value={films.length}
+                    subtitle="в текущем наборе данных"
+                />
+                <StatCard
+                    title="Средний рейтинг"
+                    value={averageRating}
+                    subtitle="по всей коллекции"
+                />
+                <StatCard
+                    title="Общая длительность"
+                    value={`${totalRuntime} мин`}
+                    subtitle="если смотреть всё подряд"
+                />
+                <StatCard
+                    title="Жанров"
+                    value={genreList.length}
+                    subtitle="с учётом пересечений"
+                />
+            </div>
+
+            <div style={analyticsGridStyle}>
+                <ChartCard
+                    title="Фильмы по десятилетиям"
+                    option={decadeOption}
+                    height={330}
+                />
+                <ChartCard title="Распределение жанров" option={genreOption} height={330} />
+                <ChartCard
+                    title="Топ режиссёров по количеству фильмов"
+                    option={directorOption}
+                    height={330}
+                />
+                <ChartCard
+                    title="Связь длительности и рейтинга"
+                    option={runtimeRatingOption}
+                    height={330}
+                />
+            </div>
+
+            <div style={analyticsGridStyle}>
+                <div style={cardStyle}>
+                    <h3 style={{ marginTop: 0, color: "#f8fafc" }}>
+                        Фильмы по десятилетиям
+                    </h3>
+                    {decadeList.map(([decade, count]) => (
+                        <div key={decade} style={listItemStyle}>
+                            <span>{decade}</span>
+                            <strong>{count}</strong>
+                        </div>
+                    ))}
+                </div>
+
+                <div style={cardStyle}>
+                    <h3 style={{ marginTop: 0, color: "#f8fafc" }}>Формат изображения</h3>
+                    {colorList.map(([color, count]) => (
+                        <div key={color} style={listItemStyle}>
+                            <span>{color}</span>
+                            <strong>{count}</strong>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </PageWrapper>
     );
 }
 
@@ -381,47 +744,38 @@ function Favorites() {
     const favoriteFilms = films.filter((film) => favorites.includes(film.id));
 
     return (
-        <AppLayout>
-            <PageWrapper>
-                <section style={sectionStyle}>
-                    <h2 style={sectionTitleStyle}>Избранные фильмы</h2>
-                    {favoriteFilms.length === 0 ? (
-                        <p style={mutedStyle}>Пока список пуст. Добавь фильмы из каталога.</p>
-                    ) : (
-                        <div style={cardsGridStyle}>
-                            {favoriteFilms.map((film) => (
-                                <motion.div key={film.id} whileHover={{ y: -4 }} style={cardStyle}>
-                                    <img
-                                        src={film.poster}
-                                        alt={film.title}
-                                        style={{
-                                            width: "100%",
-                                            height: 200,
-                                            objectFit: "cover",
-                                            borderRadius: 14,
-                                            marginBottom: 12,
-                                            border: "1px solid rgba(255,255,255,0.08)",
-                                        }}
-                                    />
+        <PageWrapper>
+            <h2 style={sectionTitleStyle}>Избранные фильмы</h2>
 
-                                    <h3>{film.title}</h3>
-                                    <p style={mutedStyle}>
-                                        {film.year} • {film.director}
-                                    </p>
-                                    <p style={mutedStyle}>Рейтинг: {film.rating}</p>
-                                    <Link
-                                        to={`/film/${film.id}`}
-                                        style={{ ...buttonStyle, textDecoration: "none", display: "inline-block", marginTop: 10 }}
-                                    >
-                                        Открыть
-                                    </Link>
-                                </motion.div>
-                            ))}
-                        </div>
-                    )}
-                </section>
-            </PageWrapper>
-        </AppLayout>
+            {favoriteFilms.length === 0 ? (
+                <p style={mutedStyle}>Пока список пуст. Добавь фильмы из каталога.</p>
+            ) : (
+                <div style={cardsGridStyle}>
+                    {favoriteFilms.map((film) => (
+                        <article key={film.id} style={cardStyle}>
+                            <h3 style={{ margin: "0 0 8px", color: "#f8fafc" }}>
+                                {film.title}
+                            </h3>
+
+                            <p style={mutedStyle}>
+                                {film.year} • {film.director}
+                            </p>
+
+                            <p style={{ margin: "12px 0", color: "#cbd5e1" }}>
+                                Рейтинг: {film.rating}
+                            </p>
+
+                            <Link
+                                to={`/film/${film.id}`}
+                                style={{ ...buttonStyle, display: "inline-block", textDecoration: "none" }}
+                            >
+                                Открыть
+                            </Link>
+                        </article>
+                    ))}
+                </div>
+            )}
+        </PageWrapper>
     );
 }
 
@@ -433,8 +787,8 @@ function AnimatedRoutes() {
             <Routes location={location} key={location.pathname}>
                 <Route path="/" element={<Home />} />
                 <Route path="/catalog" element={<Catalog />} />
-                <Route path="/analytics" element={<Analytics />} />
                 <Route path="/film/:id" element={<FilmPage />} />
+                <Route path="/analytics" element={<Analytics />} />
                 <Route path="/favorites" element={<Favorites />} />
             </Routes>
         </AnimatePresence>
@@ -465,7 +819,6 @@ const headerStyle: CSSProperties = {
 const navButtonStyle: CSSProperties = {
     color: "white",
     textDecoration: "none",
-    background: "rgba(255,255,255,0.12)",
     padding: "10px 16px",
     borderRadius: 12,
     border: "1px solid rgba(255,255,255,0.15)",
@@ -482,7 +835,22 @@ const sectionStyle: CSSProperties = {
 const sectionTitleStyle: CSSProperties = {
     marginTop: 0,
     marginBottom: 20,
-    fontSize: 26,
+    fontSize: 28,
+    color: "#f8fafc",
+};
+
+const heroLeadStyle: CSSProperties = {
+    marginBottom: 24,
+    color: "#cbd5e1",
+    fontSize: 18,
+    lineHeight: 1.6,
+};
+
+const statsGridStyle: CSSProperties = {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+    gap: 16,
+    marginBottom: 24,
 };
 
 const statCardStyle: CSSProperties = {
@@ -493,16 +861,9 @@ const statCardStyle: CSSProperties = {
     boxShadow: "0 8px 20px rgba(0,0,0,0.15)",
 };
 
-const statsGridStyle: CSSProperties = {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-    gap: 16,
-    marginBottom: 24,
-};
-
 const filtersGridStyle: CSSProperties = {
     display: "grid",
-    gridTemplateColumns: "2fr 1fr 1fr 1fr auto",
+    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
     gap: 12,
     marginBottom: 20,
 };
@@ -515,13 +876,14 @@ const cardsGridStyle: CSSProperties = {
 
 const analyticsGridStyle: CSSProperties = {
     display: "grid",
-    gridTemplateColumns: "1fr 1fr",
+    gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
     gap: 20,
+    marginBottom: 24,
 };
 
 const filmPageGridStyle: CSSProperties = {
     display: "grid",
-    gridTemplateColumns: "220px 1fr",
+    gridTemplateColumns: "minmax(220px, 320px) 1fr",
     gap: 24,
 };
 
@@ -530,14 +892,14 @@ const posterBoxStyle: CSSProperties = {
     borderRadius: 20,
     overflow: "hidden",
     minHeight: 320,
-    height: 320,
+    height: 420,
     border: "1px solid rgba(255,255,255,0.08)",
     boxShadow: "0 8px 18px rgba(0,0,0,0.18)",
 };
 
 const infoGridStyle: CSSProperties = {
     display: "grid",
-    gridTemplateColumns: "repeat(2, minmax(180px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
     gap: 12,
     marginTop: 18,
 };
@@ -601,7 +963,9 @@ const mutedStyle: CSSProperties = {
 function App() {
     return (
         <BrowserRouter>
-            <AnimatedRoutes />
+            <AppLayout>
+                <AnimatedRoutes />
+            </AppLayout>
         </BrowserRouter>
     );
 }
